@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Тег для черновика релиза (например v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Сборка и публикация релиза
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Тег
+        id: tag
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '${{ inputs.tag }}' }
+          "name=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Релиз: $tag"
+
+      - name: dotnet build
+        run: dotnet build csharp/ReminderNotify/ReminderNotify.csproj -c Release
+
+      - name: Упаковка
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.tag.outputs.name }}"
+          $dist = Join-Path $env:RUNNER_TEMP 'dist'
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+          Compress-Archive -Path powershell, bat, vbs, README.md `
+                           -DestinationPath (Join-Path $dist "windows-reminder-$tag-scripts.zip") -Force
+
+          $bin = 'csharp/ReminderNotify/bin/Release/net472'
+          Compress-Archive -Path "$bin/*" `
+                           -DestinationPath (Join-Path $dist "windows-reminder-$tag-net472.zip") -Force
+
+          Get-ChildItem $dist | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Append -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')
+          }
+          Get-ChildItem $dist | Format-Table Name, Length -AutoSize
+
+      - name: Публикация
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.tag.outputs.name }}"
+          $dist = Join-Path $env:RUNNER_TEMP 'dist'
+          $files = Get-ChildItem $dist | ForEach-Object { $_.FullName }
+
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --title "windows-reminder $tag" --generate-notes
+          }

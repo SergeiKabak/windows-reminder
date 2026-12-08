@@ -1,0 +1,15 @@
+# Нормализация в индексе, рабочая копия — по правилам ниже
+* text=auto
+
+# Windows-скрипты: CRLF обязателен (cmd и Windows PowerShell)
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# .vbs хранится в UTF-16LE: любые преобразования EOL его испортят
+*.vbs binary
+
+# Бинарные вложения
+*.png binary
+*.ico binary
+*.zip binary

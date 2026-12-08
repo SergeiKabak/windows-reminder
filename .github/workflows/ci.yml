@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  encodings:
+    name: Кодировки и переводы строк
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: python3 tools/check_encoding.py
+        run: python3 tools/check_encoding.py
+
+  powershell:
+    name: PowerShell ${{ matrix.name }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: "5.1 (штатный для Win7-11)"
+            shell: powershell
+          - name: "7 (pwsh)"
+            shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установка модулей
+        shell: ${{ matrix.shell }}
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+
+      - name: PSScriptAnalyzer (только ошибки)
+        shell: ${{ matrix.shell }}
+        run: |
+          $issues = Invoke-ScriptAnalyzer -Path ./powershell -Recurse -Severity Error
+          if ($issues) {
+            $issues | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+            exit 1
+          }
+          Write-Host "PSScriptAnalyzer: ошибок нет"
+
+      - name: Pester
+        shell: ${{ matrix.shell }}
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+      - name: Обёртка Reminder.bat (info)
+        shell: cmd
+        run: bat\Reminder.bat info
+
+  dotnet:
+    name: Сборка C# (net472)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: dotnet build
+        run: dotnet build csharp/ReminderNotify/ReminderNotify.csproj -c Release
+
+      - name: Проверка --info
+        run: csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe --info
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReminderNotify-net472
+          path: |
+            csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe
+            csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe.config
+          if-no-files-found: warn

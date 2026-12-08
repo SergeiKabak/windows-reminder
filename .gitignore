@@ -1,0 +1,24 @@
+# .NET / MSBuild
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.pdb
+*.dll
+*.exe
+*.exe.config
+
+# Сборки релиза
+/dist/
+*.zip
+*.bundle
+
+# Windows
+Thumbs.db
+desktop.ini
+*.lnk
+
+# Прочее
+.DS_Store
+__pycache__/

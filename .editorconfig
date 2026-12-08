@@ -1,0 +1,30 @@
+root = true
+
+[*]
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{ps1,psm1}]
+charset = utf-8-bom
+
+[*.vbs]
+charset = utf-16le
+
+[*.bat]
+charset = latin1
+
+[*.cs]
+charset = utf-8-bom
+
+[*.{yml,yaml,md,py,csproj,json}]
+end_of_line = lf
+charset = utf-8
+
+[*.{yml,yaml,md,py}]
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_style = space
+indent_size = 4
