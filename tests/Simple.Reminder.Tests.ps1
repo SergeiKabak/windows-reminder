@@ -34,13 +34,15 @@ Describe 'simple/Reminder.ps1 — реальный Планировщик' {
         & $script:SimplePs1 -Install | Out-Null
 
         foreach ($name in $script:TaskNames) {
-            $null = schtasks.exe /Query /TN $name /FO LIST 2>&1
+            # 2>$null, а не 2>&1: Pester 5 ставит $ErrorActionPreference='Stop',
+            # и запись в stderr через 2>&1 превращается в исключение
+            $null = schtasks.exe /Query /TN $name /FO LIST 2>$null
             $LASTEXITCODE | Should -Be 0 -Because "задача $name должна существовать"
         }
     }
 
     It 'Планировщик принял XML: триггер, вход, аргументы на месте' {
-        $out = (schtasks.exe /Query /TN 'Reminder-Cameras' /XML 2>&1) -join "`n"
+        $out = (schtasks.exe /Query /TN 'Reminder-Cameras' /XML 2>$null) -join "`n"
         $xml = [xml]$out
 
         $xml.Task.Triggers.CalendarTrigger.ScheduleByDay.DaysInterval | Should -Be '1'
@@ -51,7 +53,7 @@ Describe 'simple/Reminder.ps1 — реальный Планировщик' {
 
     It 'задача реально запускается и завершается с кодом 0' {
         # /Run — принудительный запуск, не дожидаясь 08:55
-        $null = schtasks.exe /Run /TN 'Reminder-Cameras' 2>&1
+        $null = schtasks.exe /Run /TN 'Reminder-Cameras' 2>$null
         $LASTEXITCODE | Should -Be 0
 
         $info = $null
@@ -71,7 +73,9 @@ Describe 'simple/Reminder.ps1 — реальный Планировщик' {
         & $script:SimplePs1 -Remove | Out-Null
 
         foreach ($name in $script:TaskNames) {
-            $null = schtasks.exe /Query /TN $name /FO LIST 2>&1
+            # 2>$null, а не 2>&1: Pester 5 ставит $ErrorActionPreference='Stop',
+            # и запись в stderr через 2>&1 превращается в исключение
+            $null = schtasks.exe /Query /TN $name /FO LIST 2>$null
             $LASTEXITCODE | Should -Not -Be 0 -Because "задача $name должна быть удалена"
         }
     }
