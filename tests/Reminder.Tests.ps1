@@ -60,6 +60,14 @@ Describe 'Show-Reminder.ps1' {
     }
 }
 
+Describe 'Определение версии ОС' {
+
+    It 'build читается из реестра' {
+        Write-Host ("Windows build: {0} (PowerShell {1})" -f $script:Build, $PSVersionTable.PSVersion)
+        $script:Build | Should -BeGreaterThan 7600
+    }
+}
+
 Describe 'Register-Reminder.ps1' {
 
     It 'генерирует валидный XML одноразовой задачи' {

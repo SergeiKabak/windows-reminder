@@ -160,7 +160,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Daily') {
       </ScheduleByDay>
     </CalendarTrigger>
 "@
-    $desc = "Ежедневное напоминание в $Daily: $Title"
+    $desc = "Ежедневное напоминание в ${Daily}: $Title"
 }
 else {
     if ($At -le (Get-Date)) {
