@@ -3,26 +3,37 @@
     Тесты движка напоминаний (Pester 5).
 
     Локальный запуск на Windows:
-        Install-Module Pester -Force -Scope CurrentUser
+        Install-Module Pester -RequiredVersion 5.7.1 -Force -Scope CurrentUser
         Invoke-Pester -Path .\tests -Output Detailed
 
     Тесты намеренно не показывают уведомления: используется -DryRun,
     который только сообщает выбранный способ и сгенерированный XML.
+
+    Про skip по версии ОС: параметр -Skip: у It вычисляется на этапе discovery,
+    то есть до BeforeAll, поэтому там версия ОС всегда $null. Отсюда —
+    Set-ItResult -Skipped внутри тела теста.
 #>
 
-# Версию ОС определяем на верхнем уровне, а не в BeforeAll: параметр -Skip:
-# у It вычисляется на этапе discovery, то есть до запуска BeforeAll, и внутри
-# BeforeAll он всегда видел бы $null (=> все версионные тесты молча skip).
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$script:ShowPs1 = Join-Path $repoRoot 'powershell/Show-Reminder.ps1'
-$script:RegPs1 = Join-Path $repoRoot 'powershell/Register-Reminder.ps1'
+BeforeAll {
+    $script:RepoRoot = Split-Path -Parent $PSScriptRoot
+    $script:ShowPs1 = Join-Path $script:RepoRoot 'powershell/Show-Reminder.ps1'
+    $script:RegPs1 = Join-Path $script:RepoRoot 'powershell/Register-Reminder.ps1'
 
-$props = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-if ($props.PSObject.Properties['CurrentBuildNumber']) {
-    $script:Build = [int]$props.CurrentBuildNumber
+    $props = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    if ($props.PSObject.Properties['CurrentBuildNumber']) {
+        $script:Build = [int]$props.CurrentBuildNumber
+    }
+    else {
+        $script:Build = [int][System.Environment]::OSVersion.Version.Build
+    }
 }
-else {
-    $script:Build = [int][System.Environment]::OSVersion.Version.Build
+
+Describe 'Определение версии ОС' {
+
+    It 'build читается из реестра' {
+        Write-Host ("Windows build: {0} (PowerShell {1})" -f $script:Build, $PSVersionTable.PSVersion)
+        $script:Build | Should -BeGreaterThan 7600
+    }
 }
 
 Describe 'Show-Reminder.ps1' {
@@ -34,13 +45,23 @@ Describe 'Show-Reminder.ps1' {
         ($out -join "`n") | Should -Match 'MODE=(toast|balloon)'
     }
 
-    It 'Win10 1703+ формирует ToastGeneric со scenario=reminder' -Skip:($script:Build -lt 15063) {
+    It 'Win10 1703+ формирует ToastGeneric со scenario=reminder' {
+        if ($script:Build -lt 15063) {
+            Set-ItResult -Skipped -Because "build $($script:Build) < 15063"
+            return
+        }
+
         $out = (& $script:ShowPs1 -Text 'CI' -Title 'CI' -DryRun) -join "`n"
         $out | Should -Match 'ToastGeneric'
         $out | Should -Match 'scenario="reminder"'
     }
 
-    It 'Win8/8.1 формирует ToastText02' -Skip:(-not ($script:Build -ge 9200 -and $script:Build -lt 10240)) {
+    It 'Win8/8.1 формирует ToastText02' {
+        if (-not ($script:Build -ge 9200 -and $script:Build -lt 10240)) {
+            Set-ItResult -Skipped -Because "build $($script:Build) — это не Win8/8.1"
+            return
+        }
+
         $out = (& $script:ShowPs1 -Text 'CI' -Title 'CI' -DryRun) -join "`n"
         $out | Should -Match 'ToastText02'
     }
@@ -56,16 +77,9 @@ Describe 'Show-Reminder.ps1' {
             Set-ItResult -Skipped -Because 'на этой ОС используется balloon, XML не формируется'
             return
         }
+
         $out | Should -Match 'a &amp; b &lt; c'
         $out | Should -Match 'x &amp; y'
-    }
-}
-
-Describe 'Определение версии ОС' {
-
-    It 'build читается из реестра' {
-        Write-Host ("Windows build: {0} (PowerShell {1})" -f $script:Build, $PSVersionTable.PSVersion)
-        $script:Build | Should -BeGreaterThan 7600
     }
 }
 
@@ -108,7 +122,6 @@ Describe 'Register-Reminder.ps1' {
 Describe 'Комплект поставки' {
 
     It 'все точки входа на месте' {
-        $repoRoot = Split-Path -Parent $PSScriptRoot
         foreach ($f in @(
                 'powershell/Show-Reminder.ps1'
                 'powershell/Register-Reminder.ps1'
@@ -118,7 +131,7 @@ Describe 'Комплект поставки' {
                 'vbs/Show-Reminder.vbs'
                 'README.md'
             )) {
-            Join-Path $repoRoot $f | Should -Exist
+            Join-Path $script:RepoRoot $f | Should -Exist
         }
     }
 }
