@@ -28,39 +28,47 @@ jobs:
         run: python3 tools/check_encoding.py
 
   powershell:
-    name: PowerShell ${{ matrix.name }}
+    name: PowerShell (скрипты)
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: "5.1 (штатный для Win7-11)"
-            shell: powershell
-          - name: "7 (pwsh)"
-            shell: pwsh
     steps:
       - uses: actions/checkout@v4
 
-      - name: Установка модулей
-        shell: ${{ matrix.shell }}
+      # Модули ставятся в разные пути для 5.1 и 7 — поэтому два шага.
+      - name: Модули (PowerShell 5.1)
+        shell: powershell
         run: |
           $ProgressPreference = 'SilentlyContinue'
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
           Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser -SkipPublisherCheck
+
+      - name: Модули (pwsh 7)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser -SkipPublisherCheck
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
 
       - name: PSScriptAnalyzer (только ошибки)
-        shell: ${{ matrix.shell }}
+        shell: pwsh
         run: |
           $issues = Invoke-ScriptAnalyzer -Path ./powershell -Recurse -Severity Error
           if ($issues) {
             $issues | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
             exit 1
           }
-          Write-Host "PSScriptAnalyzer: ошибок нет"
+          Write-Host 'PSScriptAnalyzer: ошибок нет'
 
-      - name: Pester
-        shell: ${{ matrix.shell }}
+      - name: Pester (PowerShell 5.1 — то, что стоит на Windows 7-11)
+        shell: powershell
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+      - name: Pester (pwsh 7)
+        shell: pwsh
         run: |
           $config = New-PesterConfiguration
           $config.Run.Path = './tests'
