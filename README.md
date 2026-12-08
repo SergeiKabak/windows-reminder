@@ -305,7 +305,7 @@ GitHub Actions уже настроены (`.github/workflows/`):
 
 | Workflow | Триггер | Проверяет |
 |---|---|---|
-| `CI` | push в `main`, PR | кодировки/CRLF, PSScriptAnalyzer, Pester на PowerShell **5.1 и 7**, смоук `bat\Reminder.bat info`, `dotnet build` + `ReminderNotify.exe --info` |
+| `CI` | push в `main`, PR | кодировки/CRLF, **гейт синтаксиса** (`Parser.ParseFile`), PSScriptAnalyzer с проверкой совместимости PowerShell **2.0/5.1**, Pester на 5.1 и 7 (юнит + реальные задачи в Планировщике + доставка тоста), смоук `bat\Reminder.bat info`, `dotnet build` + `ReminderNotify.exe --info` |
 | `Release` | тег `v*` | собирает `windows-reminder-<tag>-scripts.zip`, `-net472.zip`, `SHA256SUMS.txt` и публикует GitHub Release |
 
 Локально то же самое:
@@ -326,5 +326,7 @@ powershell -File .\Show-Reminder.ps1 -Text "тест" -DryRun
 ```
 
 Как создать репозиторий, выпустить версию и повесить бейджи — `docs/PUBLISHING.md`.
+Как это всё тестируется без доступа к Windows-машинам (и что проверить нельзя) —
+`docs/TESTING.md`.
 
 ---

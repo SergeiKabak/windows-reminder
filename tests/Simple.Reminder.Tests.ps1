@@ -1,8 +1,13 @@
 ﻿#Requires -Version 5.1
 <#
-    Сквозная проверка минимального варианта: реально ставим задачи в Планировщик
-    и снимаем их. Именно этот путь использует пользователь, поэтому проверяем
-    его целиком — XML задачи, schtasks и удаление.
+    Сквозная проверка минимального варианта на реальной Windows:
+    реально ставим задачи в Планировщик, запускаем их, читаем результат и снимаем.
+
+    Зачем так: XML задачи можно проверить и моками, но приёмку у schtasks
+    (элементы Principals/Settings, InteractiveToken, кодировка UTF-16) проверяет
+    только сам Планировщик. Поэтому в CI это делается по-настоящему.
+
+    Проверка «задача отработала» — через LastTaskResult (0 = успех).
 #>
 
 BeforeAll {
@@ -10,13 +15,13 @@ BeforeAll {
     $script:TaskNames = 'Reminder-Cameras', 'Reminder-Heating'
 }
 
-Describe 'simple/Reminder.ps1' {
+Describe 'simple/Reminder.ps1 — реальный Планировщик' {
 
     AfterAll {
         & $script:SimplePs1 -Remove | Out-Null
     }
 
-    It 'скрипт на месте и печатает справку без параметров' {
+    It 'печатает справку без параметров' {
         Test-Path -LiteralPath $script:SimplePs1 | Should -BeTrue
 
         $out = (& $script:SimplePs1) -join "`n"
@@ -34,7 +39,7 @@ Describe 'simple/Reminder.ps1' {
         }
     }
 
-    It 'задачи созданы с ежедневным триггером и интерактивным входом' {
+    It 'Планировщик принял XML: триггер, вход, аргументы на месте' {
         $out = (schtasks.exe /Query /TN 'Reminder-Cameras' /XML 2>&1) -join "`n"
         $xml = [xml]$out
 
@@ -42,6 +47,24 @@ Describe 'simple/Reminder.ps1' {
         $xml.Task.Principals.Principal.LogonType | Should -Be 'InteractiveToken'
         $xml.Task.Actions.Exec.Arguments | Should -Match 'Reminder\.ps1'
         $xml.Task.Actions.Exec.Arguments | Should -Match 'Проверить камеры'
+    }
+
+    It 'задача реально запускается и завершается с кодом 0' {
+        # /Run — принудительный запуск, не дожидаясь 08:55
+        $null = schtasks.exe /Run /TN 'Reminder-Cameras' 2>&1
+        $LASTEXITCODE | Should -Be 0
+
+        $info = $null
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Seconds 2
+            $info = Get-ScheduledTaskInfo -TaskName 'Reminder-Cameras'
+            # 267009 (0x41303) = задача ещё ни разу не запускалась
+            if ($info.LastTaskResult -ne 267009 -and $info.LastRunTime -gt (Get-Date).AddMinutes(-2)) {
+                break
+            }
+        }
+
+        $info.LastTaskResult | Should -Be 0 -Because 'скрипт показа уведомления не должен падать'
     }
 
     It 'снимает задачи' {

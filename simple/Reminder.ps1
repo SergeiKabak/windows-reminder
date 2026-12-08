@@ -45,7 +45,10 @@ param(
     [string]$AppId = 'Reminder.App',
 
     # Всегда balloon, даже на Win10/11 (диагностика)
-    [switch]$ForceBalloon
+    [switch]$ForceBalloon,
+
+    # Только сообщить выбранный способ и XML, ничего не показывать (для тестов/CI)
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -111,11 +114,8 @@ function Show-Balloon {
     }
 }
 
-function Show-Toast {
+function New-ToastXml {
     param([string]$Text, [string]$Title, [int]$Build)
-
-    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
 
     $t = [System.Security.SecurityElement]::Escape($Title)
     $b = [System.Security.SecurityElement]::Escape($Text)
@@ -147,6 +147,17 @@ function Show-Toast {
 </toast>
 "@
     }
+
+    return $xml
+}
+
+function Show-Toast {
+    param([string]$Text, [string]$Title, [int]$Build)
+
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+
+    $xml = New-ToastXml -Text $Text -Title $Title -Build $Build
 
     $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
     $doc.LoadXml($xml)
@@ -304,6 +315,22 @@ Windows 7 — balloon в области уведомлений, Windows 8+ — t
 }
 
 # ------------------------------------------------------------------ действия
+
+# При dot-source (. .\Reminder.ps1) ничего не выполняем: так файл можно
+# подключить в тестах и дёргать его функции по отдельности.
+if ($MyInvocation.InvocationName -eq '.') { return }
+
+if ($DryRun) {
+    $build = Get-WindowsBuild
+    if ($ForceBalloon -or $build -lt 9200) {
+        Write-Output 'MODE=balloon'
+    }
+    else {
+        Write-Output 'MODE=toast'
+        Write-Output (New-ToastXml -Text $Text -Title $Title -Build $build)
+    }
+    return
+}
 
 if ($Install) { Install-Reminders; return }
 if ($Remove) { Remove-Reminders; return }

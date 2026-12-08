@@ -14,6 +14,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  syntax:
+    name: Синтаксис и линт (без Windows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Модули
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -RequiredVersion 5.7.1 -Force -Scope CurrentUser -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+
+      # Ловит файлы, которые вообще не парсятся (например "$Daily:" в строке).
+      # Работает на Linux: Windows для этого не нужна.
+      - name: Гейт синтаксиса (Parser.ParseFile)
+        shell: pwsh
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests/Syntax.Tests.ps1'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+      - name: PSScriptAnalyzer (совместимость с PowerShell 2.0 / 5.1)
+        shell: pwsh
+        run: |
+          $issues = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./tools/PSScriptAnalyzerSettings.psd1
+          if ($issues) { $issues | Format-Table -AutoSize | Out-String -Width 200 | Write-Host }
+          else { Write-Host 'PSScriptAnalyzer: замечаний нет' }
+          if ($issues | Where-Object Severity -eq 'Error') { exit 1 }
+
   encodings:
     name: Кодировки и переводы строк
     runs-on: ubuntu-latest
@@ -51,7 +83,7 @@ jobs:
       - name: PSScriptAnalyzer (только ошибки)
         shell: pwsh
         run: |
-          $issues = Invoke-ScriptAnalyzer -Path ./powershell -Recurse -Severity Error
+          $issues = Invoke-ScriptAnalyzer -Path ./powershell, ./simple -Recurse -Severity Error
           if ($issues) {
             $issues | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
             exit 1
