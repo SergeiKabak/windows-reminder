@@ -97,6 +97,8 @@ jobs:
       # Ловит ошибки схемы (порядок в триггере и т.п.) без Windows-машины.
       - name: XML задачи по XSD (без Windows)
         shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
         run: |
           python3 -m pip install --quiet lxml
           $dir = Join-Path $env:RUNNER_TEMP 'taskxml'

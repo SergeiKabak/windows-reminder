@@ -52,7 +52,18 @@ def fetch_schema() -> str:
     return xsd
 
 
+def _utf8_stdout() -> None:
+    # Консоль Windows по умолчанию в cp1252/cp866: русский вывод падает с
+    # UnicodeEncodeError. Принудительно пишем UTF-8 — логи CI это понимают.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
 def main(argv: list[str]) -> int:
+    _utf8_stdout()
+
     if not argv:
         print(__doc__)
         return 2
