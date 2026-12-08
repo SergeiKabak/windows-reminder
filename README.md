@@ -7,6 +7,29 @@
 Задача: в заданный момент времени показать **штатное** уведомление Windows с текстом
 напоминания («что нужно сделать»). Без сторонних сервисов, без интернета.
 
+## Минимальный вариант
+
+Нужны только два ежедневных напоминания — 08:55 «проверка камер» и 20:30
+«отключение электроприборов и отопления»? Берите **один файл** `simple/Reminder.ps1`,
+остальное в репозитории можно игнорировать.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Install   # поставить оба напоминания
+powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Status    # проверить + тестовое уведомление
+powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Remove    # снять
+```
+
+Что делает `-Install`: создаёт в Планировщике две задачи с ежедневным триггером
+(`Reminder-Cameras` 08:55, `Reminder-Heating` 20:30). При срабатывании показывает
+balloon в области уведомлений на Windows 7 и toast на Windows 8–11.
+
+Важно: задачи выполняются **только при входе пользователя в систему** (иначе
+уведомление некому показывать), `StartWhenAvailable` добивает пропущенный запуск
+после сна/выключения. Права администратора не нужны.
+
+Дальше — полный комплект, если нужно больше (свой текст, несколько задач из
+командной строки, BAT/VBS-варианты, приложение на C#):
+
 В комплекте два варианта:
 
 | Вариант | Что это | Плюсы |
@@ -31,7 +54,9 @@ windows-reminder/
 ├── vbs/
 │   └── Show-Reminder.vbs        toast через PS на Win8+, MessageBox с таймаутом на Win7
 ├── csharp/ReminderNotify/       отдельное приложение .NET Framework 4.7.2
+├── simple/Reminder.ps1          МИНИМУМ: один файл, сам ставит 2 ежедневных напоминания
 ├── tests/Reminder.Tests.ps1     Pester 5, работают на -DryRun (без показа уведомлений)
+├── tests/Simple.Reminder.Tests.ps1  сквозная проверка simple/: ставим и снимаем задачи
 ├── tools/check_encoding.py      страж кодировок: BOM у .ps1, UTF-16 у .vbs, ASCII у .bat
 ├── docs/PUBLISHING.md           как выложить на GitHub и выпустить релиз
 ├── .github/workflows/           ci.yml + release.yml

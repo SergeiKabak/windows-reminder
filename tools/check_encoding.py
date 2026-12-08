@@ -105,6 +105,7 @@ def check_text(path: Path) -> None:
 
 RULES = [
     ("powershell/*.ps1", check_ps1),
+    ("simple/*.ps1", check_ps1),
     ("tests/*.ps1", check_ps1),
     ("vbs/*.vbs", check_vbs),
     ("bat/*.bat", check_bat),

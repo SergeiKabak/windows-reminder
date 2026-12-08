@@ -1,0 +1,313 @@
+﻿<#
+.SYNOPSIS
+    Два ежедневных напоминания: 08:55 — проверка камер, 20:30 — отключить приборы и отопление.
+
+.DESCRIPTION
+    Один файл, без зависимостей и без сборки.
+
+    Показ уведомления:
+        Windows 7      -> balloon в области уведомлений
+        Windows 8+     -> toast (Windows.UI.Notifications)
+
+    Задачи ставятся в Планировщик на ежедневный триггер, поэтому работают дальше
+    сами: скрипт больше запускать не нужно. Срабатывают только при входе
+    пользователя в систему — иначе уведомление некому показать.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Install
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Show -Text "проверка связи"
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Status
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Remove
+#>
+[CmdletBinding()]
+param(
+    # Поставить оба напоминания в Планировщик
+    [switch]$Install,
+
+    # Снять оба напоминания
+    [switch]$Remove,
+
+    # Показать, стоят ли задачи и когда следующий запуск
+    [switch]$Status,
+
+    # Показать уведомление прямо сейчас (текст из -Text/-Title)
+    [switch]$Show,
+
+    [string]$Text = 'Проверка напоминаний',
+
+    [string]$Title = 'Напоминание',
+
+    # AppUserModelID приложения в тостах
+    [string]$AppId = 'Reminder.App',
+
+    # Всегда balloon, даже на Win10/11 (диагностика)
+    [switch]$ForceBalloon
+)
+
+$ErrorActionPreference = 'Stop'
+
+# --------------------------------------------------------------- напоминания
+
+$Reminders = @(
+    @{ Name = 'Reminder-Cameras'; Time = '08:55'; Title = 'Проверка камер'
+       Text = 'Проверить камеры' }
+    @{ Name = 'Reminder-Heating'; Time = '20:30'; Title = 'Отключение приборов'
+       Text = 'Отключить электроприборы и отопление' }
+)
+
+$ScriptPath = $MyInvocation.MyCommand.Path
+if (-not $ScriptPath) { $ScriptPath = $MyInvocation.MyCommand.Definition }
+if ($ScriptPath) { $ScriptPath = [System.IO.Path]::GetFullPath($ScriptPath) }
+
+$PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+
+# ------------------------------------------------------------------- утилиты
+
+function Get-WindowsBuild {
+    # [Environment]::OSVersion на Win10+ без манифеста врёт, поэтому реестр
+    $props = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
+    if ($props) {
+        if ($props.PSObject.Properties['CurrentBuildNumber']) { return [int]$props.CurrentBuildNumber }
+        if ($props.PSObject.Properties['CurrentBuild']) { return [int]$props.CurrentBuild }
+    }
+    return [int][System.Environment]::OSVersion.Version.Build
+}
+
+function Quote([string]$Value) {
+    # Экранирование под CommandLineToArgvW
+    '"' + $Value.Replace('"', '\"') + '"'
+}
+
+# ------------------------------------------------------------------ показ
+
+function Show-Balloon {
+    param([string]$Text, [string]$Title, [int]$Seconds = 15)
+
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+
+    if ($Text.Length -gt 255) { $Text = $Text.Substring(0, 252) + '...' }
+
+    $icon = New-Object System.Windows.Forms.NotifyIcon
+    try {
+        $icon.Icon = [System.Drawing.SystemIcons]::Information
+        $icon.Text = 'Напоминание'
+        $icon.Visible = $true
+        $icon.BalloonTipTitle = $Title
+        $icon.BalloonTipText = $Text
+        $icon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Info
+        $icon.ShowBalloonTip($Seconds * 1000)
+
+        # Баллон живёт, пока жив процесс
+        Start-Sleep -Seconds ($Seconds + 2)
+    }
+    finally {
+        $icon.Visible = $false
+        $icon.Dispose()
+    }
+}
+
+function Show-Toast {
+    param([string]$Text, [string]$Title, [int]$Build)
+
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+
+    $t = [System.Security.SecurityElement]::Escape($Title)
+    $b = [System.Security.SecurityElement]::Escape($Text)
+
+    if ($Build -ge 15063) {
+        # Win10 1703+ / Win11: висит до реакции пользователя
+        $xml = @"
+<toast scenario="reminder">
+  <visual>
+    <binding template="ToastGeneric">
+      <text>$t</text>
+      <text>$b</text>
+    </binding>
+  </visual>
+  <audio src="ms-winsoundevent:Notification.Reminder" />
+</toast>
+"@
+    }
+    else {
+        # Win8 / 8.1
+        $xml = @"
+<toast>
+  <visual>
+    <binding template="ToastText02">
+      <text id="1">$t</text>
+      <text id="2">$b</text>
+    </binding>
+  </visual>
+</toast>
+"@
+    }
+
+    $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $doc.LoadXml($xml)
+    $toast = New-Object Windows.UI.Notifications.ToastNotification $doc
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($AppId).Show($toast)
+}
+
+function Show-Notification {
+    param([string]$Text, [string]$Title)
+
+    $build = Get-WindowsBuild
+
+    if ($ForceBalloon -or $build -lt 9200) {
+        Show-Balloon -Text $Text -Title $Title
+        return
+    }
+
+    try {
+        Show-Toast -Text $Text -Title $Title -Build $build
+    }
+    catch {
+        Write-Warning ('Toast не показался: {0}. Показываю balloon.' -f $_.Exception.Message)
+        Show-Balloon -Text $Text -Title $Title
+    }
+}
+
+# -------------------------------------------------------------- планировщик
+
+function New-TaskXml {
+    param([string]$Name, [string]$Time, [string]$Title, [string]$Text)
+
+    if (-not $ScriptPath) {
+        throw 'Не удалось определить путь к скрипту. Запускайте через -File .\Reminder.ps1'
+    }
+
+    $argLine = @(
+        '-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden'
+        '-File', (Quote $ScriptPath)
+        '-Show', '-Title', (Quote $Title), '-Text', (Quote $Text), '-AppId', (Quote $AppId)
+    ) -join ' '
+
+    $start = (Get-Date).Date.AddHours([int]$Time.Substring(0, 2)).AddMinutes([int]$Time.Substring(3, 2))
+    if ($start -lt (Get-Date)) { $start = $start.AddDays(1) }
+
+    $startText = $start.ToString('yyyy-MM-ddTHH:mm:ss')
+    $desc = "Ежедневно в ${Time}: $Title"
+
+    return @"
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Author>Reminder</Author>
+    <Description>$([System.Security.SecurityElement]::Escape($desc))</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>$startText</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <GroupId>S-1-5-32-545</GroupId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>$([System.Security.SecurityElement]::Escape($PowerShellExe))</Command>
+      <Arguments>$([System.Security.SecurityElement]::Escape($argLine))</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"@
+}
+
+function Install-Reminders {
+    foreach ($r in $Reminders) {
+        $xml = New-TaskXml -Name $r.Name -Time $r.Time -Title $r.Title -Text $r.Text
+
+        # schtasks /XML принимает только UTF-16
+        $tmp = Join-Path $env:TEMP ($r.Name + '.xml')
+        [System.IO.File]::WriteAllText($tmp, $xml, [System.Text.Encoding]::Unicode)
+
+        try {
+            $out = & schtasks.exe /Create /TN $r.Name /XML $tmp /F 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw ('schtasks вернул {0}: {1}' -f $LASTEXITCODE, ($out -join ' '))
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+
+        Write-Host ('[OK]   {0} — ежедневно в {1} — "{2}"' -f $r.Name, $r.Time, $r.Text)
+    }
+    Write-Host ''
+    Write-Host 'Готово. Проверить:  .\Reminder.ps1 -Status   (или schtasks /Query /TN Reminder-Cameras /V /FO LIST)'
+}
+
+function Remove-Reminders {
+    foreach ($r in $Reminders) {
+        $out = & schtasks.exe /Delete /TN $r.Name /F 2>&1
+        if ($LASTEXITCODE -eq 0) { Write-Host ('[DEL]  {0}' -f $r.Name) }
+        else { Write-Host ('[--]   {0} не было' -f $r.Name) }
+    }
+}
+
+function Get-ReminderStatus {
+    try { Show-Notification -Text 'Проверка связи: уведомления работают' -Title 'Напоминания' }
+    catch { Write-Warning ('Проверочное уведомление не показалось: {0}' -f $_.Exception.Message) }
+
+    Write-Host ''
+    foreach ($r in $Reminders) {
+        $out = & schtasks.exe /Query /TN $r.Name /FO LIST 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host ('[есть] {0} — ежедневно в {1}' -f $r.Name, $r.Time)
+            $out | Where-Object { $_ -match '\d\d:\d\d' } | ForEach-Object { Write-Host ('       ' + $_.Trim()) }
+        }
+        else {
+            Write-Host ('[нет]  {0} — не установлено' -f $r.Name)
+        }
+    }
+}
+
+function Show-Usage {
+    Write-Host @'
+Reminder.ps1 — два ежедневных напоминания:
+    08:55  проверка камер
+    20:30  отключение электроприборов и отопления
+
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Install   поставить в Планировщик
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Status    проверить (и показать тестовое уведомление)
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Remove    снять задачи
+    powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Show -Text "текст" -Title "заголовок"
+
+Windows 7 — balloon в области уведомлений, Windows 8+ — toast.
+'@
+}
+
+# ------------------------------------------------------------------ действия
+
+if ($Install) { Install-Reminders; return }
+if ($Remove) { Remove-Reminders; return }
+if ($Status) { Get-ReminderStatus; return }
+if ($Show) { Show-Notification -Text $Text -Title $Title; return }
+
+Show-Usage
