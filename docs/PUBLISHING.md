@@ -21,7 +21,8 @@ dotnet build csharp\ReminderNotify\ReminderNotify.csproj -c Release
 
 ## 2. Создание репозитория и push
 
-Репозиторий уже инициализирован локально (ветка `main`, один коммит). Дальше —
+Репозиторий уже создан и запушен: <https://github.com/SergeiKabak/windows-reminder>
+(ветка `main`, релиз `v1.0.0`). Для нового форка/переезда — команды ниже.
 
 ### Вариант A: GitHub CLI (проще всего)
 

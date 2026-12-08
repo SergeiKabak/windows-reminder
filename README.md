@@ -1,5 +1,9 @@
 # Нативные напоминания в Windows 7 – 11
 
+[![CI](https://github.com/SergeiKabak/windows-reminder/actions/workflows/ci.yml/badge.svg)](https://github.com/SergeiKabak/windows-reminder/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SergeiKabak/windows-reminder?display_name=tag)](https://github.com/SergeiKabak/windows-reminder/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Задача: в заданный момент времени показать **штатное** уведомление Windows с текстом
 напоминания («что нужно сделать»). Без сторонних сервисов, без интернета.
 

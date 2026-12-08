@@ -10,18 +10,19 @@
     который только сообщает выбранный способ и сгенерированный XML.
 #>
 
-BeforeAll {
-    $repoRoot = Split-Path -Parent $PSScriptRoot
-    $script:ShowPs1 = Join-Path $repoRoot 'powershell/Show-Reminder.ps1'
-    $script:RegPs1 = Join-Path $repoRoot 'powershell/Register-Reminder.ps1'
+# Версию ОС определяем на верхнем уровне, а не в BeforeAll: параметр -Skip:
+# у It вычисляется на этапе discovery, то есть до запуска BeforeAll, и внутри
+# BeforeAll он всегда видел бы $null (=> все версионные тесты молча skip).
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$script:ShowPs1 = Join-Path $repoRoot 'powershell/Show-Reminder.ps1'
+$script:RegPs1 = Join-Path $repoRoot 'powershell/Register-Reminder.ps1'
 
-    $props = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-    if ($props.PSObject.Properties['CurrentBuildNumber']) {
-        $script:Build = [int]$props.CurrentBuildNumber
-    }
-    else {
-        $script:Build = [int][System.Environment]::OSVersion.Version.Build
-    }
+$props = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+if ($props.PSObject.Properties['CurrentBuildNumber']) {
+    $script:Build = [int]$props.CurrentBuildNumber
+}
+else {
+    $script:Build = [int][System.Environment]::OSVersion.Version.Build
 }
 
 Describe 'Show-Reminder.ps1' {
