@@ -111,20 +111,17 @@ namespace ReminderNotify
                     "<Author>ReminderNotify</Author>" +
                     "<Description></Description>" +
                   "</RegistrationInfo>" +
+                  // Порядок элементов = порядок в XSD Планировщика (taskType:
+                  // RegistrationInfo, Triggers, Settings, Principals, Actions).
+                  // Иначе schtasks: "The task XML contains an unexpected node".
                   "<Triggers>" +
                     "<TimeTrigger>" +
-                      "<StartBoundary></StartBoundary>" +
                       "<Enabled>true</Enabled>" +
+                      "<StartBoundary></StartBoundary>" +
                     "</TimeTrigger>" +
                   "</Triggers>" +
-                  "<Principals>" +
-                    "<Principal id=\"Author\">" +
-                      "<GroupId>S-1-5-32-545</GroupId>" +
-                      "<LogonType>InteractiveToken</LogonType>" +
-                      "<RunLevel>LeastPrivilege</RunLevel>" +
-                    "</Principal>" +
-                  "</Principals>" +
                   "<Settings>" +
+                    "<AllowStartOnDemand>true</AllowStartOnDemand>" +
                     "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" +
                     "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
                     "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
@@ -135,14 +132,20 @@ namespace ReminderNotify
                       "<StopOnIdleEnd>false</StopOnIdleEnd>" +
                       "<RestartOnIdle>false</RestartOnIdle>" +
                     "</IdleSettings>" +
-                    "<AllowStartOnDemand>true</AllowStartOnDemand>" +
                     "<Enabled>true</Enabled>" +
                     "<Hidden>false</Hidden>" +
-                    "<RunOnlyIfIdle>false</RunOnlyIfIdle>" +
-                    "<WakeToRun>false</WakeToRun>" +
                     "<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>" +
                     "<Priority>7</Priority>" +
+                    "<RunOnlyIfIdle>false</RunOnlyIfIdle>" +
+                    "<WakeToRun>false</WakeToRun>" +
                   "</Settings>" +
+                  "<Principals>" +
+                    "<Principal id=\"Author\">" +
+                      "<UserId></UserId>" +
+                      "<LogonType>InteractiveToken</LogonType>" +
+                      "<RunLevel>LeastPrivilege</RunLevel>" +
+                    "</Principal>" +
+                  "</Principals>" +
                   "<Actions Context=\"Author\">" +
                     "<Exec>" +
                       "<Command></Command>" +
@@ -162,6 +165,8 @@ namespace ReminderNotify
             };
 
             setText("//t:RegistrationInfo/t:Description", description);
+            setText("//t:Principals/t:Principal/t:UserId",
+                System.Security.Principal.WindowsIdentity.GetCurrent().User.Value);
             setText("//t:TimeTrigger/t:StartBoundary", at.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
             setText("//t:Actions/t:Exec/t:Command", exe);
             setText("//t:Actions/t:Exec/t:Arguments", arguments);

@@ -36,6 +36,16 @@ Describe 'New-TaskXml — XML задачи, без Планировщика' {
         $xml.Task.Actions.Exec.Arguments | Should -Match 'Отключить электроприборы и отопление'
     }
 
+    It 'в триггере Enabled идёт перед StartBoundary (xs:sequence)' {
+        # triggerBaseType в XSD объявлен через xs:sequence: Enabled, StartBoundary,
+        # EndBoundary, Repetition. В другом порядке schtasks отвечает
+        # "The task XML contains an unexpected node".
+        $xml = [xml](New-TaskXml -Name 'n' -Time '08:55' -Title 't' -Text 'b')
+        $names = @($xml.Task.Triggers.CalendarTrigger.ChildNodes | ForEach-Object { $_.LocalName })
+
+        [array]::IndexOf($names, 'Enabled') | Should -BeLessThan ([array]::IndexOf($names, 'StartBoundary'))
+    }
+
     It 'экранирует спецсимволы, чтобы XML не развалился' {
         $raw = New-TaskXml -Name 'n' -Time '08:55' -Title 'a & b' -Text 'c < d'
 

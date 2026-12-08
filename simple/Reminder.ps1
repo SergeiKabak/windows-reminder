@@ -68,6 +68,9 @@ if ($ScriptPath) { $ScriptPath = [System.IO.Path]::GetFullPath($ScriptPath) }
 
 $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
+# Текущий пользователь: SID надёжнее, чем DOMAIN\User (не зависит от локали/домена)
+$CurrentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+
 # ------------------------------------------------------------------- утилиты
 
 function Get-WindowsBuild {
@@ -199,6 +202,9 @@ function New-TaskXml {
         '-Show', '-Title', (Quote $Title), '-Text', (Quote $Text), '-AppId', (Quote $AppId)
     ) -join ' '
 
+    # ВАЖНО: порядок элементов ниже — это порядок из XSD Планировщика
+    # (taskType: RegistrationInfo, Triggers, Settings, Principals, Actions).
+    # При другом порядке schtasks отвечает "The task XML contains an unexpected node".
     $start = (Get-Date).Date.AddHours([int]$Time.Substring(0, 2)).AddMinutes([int]$Time.Substring(3, 2))
     if ($start -lt (Get-Date)) { $start = $start.AddDays(1) }
 
@@ -214,32 +220,32 @@ function New-TaskXml {
   </RegistrationInfo>
   <Triggers>
     <CalendarTrigger>
-      <StartBoundary>$startText</StartBoundary>
       <Enabled>true</Enabled>
+      <StartBoundary>$startText</StartBoundary>
       <ScheduleByDay>
         <DaysInterval>1</DaysInterval>
       </ScheduleByDay>
     </CalendarTrigger>
   </Triggers>
-  <Principals>
-    <Principal id="Author">
-      <GroupId>S-1-5-32-545</GroupId>
-      <LogonType>InteractiveToken</LogonType>
-      <RunLevel>LeastPrivilege</RunLevel>
-    </Principal>
-  </Principals>
   <Settings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <StartWhenAvailable>true</StartWhenAvailable>
-    <AllowStartOnDemand>true</AllowStartOnDemand>
     <Enabled>true</Enabled>
     <Hidden>false</Hidden>
-    <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
     <Priority>7</Priority>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
   </Settings>
+  <Principals>
+    <Principal id="Author">
+      <UserId>$([System.Security.SecurityElement]::Escape($CurrentUserSid))</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
   <Actions Context="Author">
     <Exec>
       <Command>$([System.Security.SecurityElement]::Escape($PowerShellExe))</Command>

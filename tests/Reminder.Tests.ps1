@@ -109,6 +109,17 @@ Describe 'Register-Reminder.ps1' {
         $xml.Task.Triggers.CalendarTrigger.StartBoundary | Should -Match 'T09:30:00$'
     }
 
+    It 'в триггере Enabled идёт перед StartBoundary (xs:sequence)' {
+        # Единственное место, где порядок элементов в XSD обязателен.
+        $once = [xml]((& $script:RegPs1 -At '2030-01-15 15:00' -Text 'b' -DryRun) -join "`n")
+        $onceNames = @($once.Task.Triggers.TimeTrigger.ChildNodes | ForEach-Object { $_.LocalName })
+        [array]::IndexOf($onceNames, 'Enabled') | Should -BeLessThan ([array]::IndexOf($onceNames, 'StartBoundary'))
+
+        $daily = [xml]((& $script:RegPs1 -Daily '09:30' -Text 'b' -DryRun) -join "`n")
+        $dailyNames = @($daily.Task.Triggers.CalendarTrigger.ChildNodes | ForEach-Object { $_.LocalName })
+        [array]::IndexOf($dailyNames, 'Enabled') | Should -BeLessThan ([array]::IndexOf($dailyNames, 'StartBoundary'))
+    }
+
     It 'отвергает неверный формат -Daily' {
         { & $script:RegPs1 -Daily '25:99' -Text 'x' -DryRun } | Should -Throw
     }

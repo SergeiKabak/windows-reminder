@@ -38,6 +38,29 @@ jobs:
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
 
+      # Тот же XML, что пойдёт в schtasks, но проверенный по настоящей XSD.
+      # Ловит ошибки схемы (порядок в триггере и т.п.) без Windows-машины.
+      - name: XML задачи по XSD (без Windows)
+        shell: pwsh
+        run: |
+          python3 -m pip install --quiet lxml
+          $dir = Join-Path $env:RUNNER_TEMP 'taskxml'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+
+          . ./simple/Reminder.ps1
+          $simple = New-TaskXml -Name 'Reminder-Cameras' -Time '08:55' -Title 'Проверка камер' -Text 'Проверить камеры'
+          [System.IO.File]::WriteAllText("$dir/simple-daily.xml", $simple, [System.Text.Encoding]::Unicode)
+
+          foreach ($case in @(
+              @{ name = 'register-once'; args = @{ At = '2030-01-15 15:00' } }
+              @{ name = 'register-daily'; args = @{ Daily = '09:30' } })) {
+              $splat = $case.args
+              $xml = (& ./powershell/Register-Reminder.ps1 @splat -Text 'b' -DryRun) -join "`n"
+              [System.IO.File]::WriteAllText("$dir/$($case.name).xml", $xml, [System.Text.Encoding]::Unicode)
+          }
+
+          python3 tools/validate_task_xsd.py "$dir/simple-daily.xml" "$dir/register-once.xml" "$dir/register-daily.xml"
+
       - name: PSScriptAnalyzer (совместимость с PowerShell 2.0 / 5.1)
         shell: pwsh
         run: |
@@ -64,13 +87,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: DEBUG канонический XML от Windows
-        shell: pwsh
-        run: |
-          schtasks /Create /TN RefTaskXml /SC DAILY /ST 08:55 /TR "cmd.exe /c exit 0" /F | Out-Null
-          schtasks /Query /TN RefTaskXml /XML
-          schtasks /Delete /TN RefTaskXml /F | Out-Null
 
       # Модули ставятся в разные пути для 5.1 и 7 — поэтому два шага.
       - name: Модули (PowerShell 5.1)
@@ -137,6 +153,17 @@ jobs:
 
       - name: Проверка --info
         run: csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe --info
+
+      # Реальная регистрация задачи самим приложением: проверяет, что его XML
+      # принимает Планировщик (в C# XML собирается отдельным кодом).
+      - name: Смоук --register / удаление задачи
+        shell: pwsh
+        run: |
+          $exe = 'csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe'
+          & $exe --at '2030-01-15 15:00' --register --task-name 'CiRemember' --title 'ci' --text 'ci'
+          schtasks /Query /TN CiRemember /XML | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'задача CiRemember не создана' }
+          schtasks /Delete /TN CiRemember /F | Out-Null
 
       - uses: actions/upload-artifact@v7
         with:
