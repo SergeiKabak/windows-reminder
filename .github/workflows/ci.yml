@@ -65,6 +65,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: DEBUG канонический XML от Windows
+        shell: pwsh
+        run: |
+          schtasks /Create /TN RefTaskXml /SC DAILY /ST 08:55 /TR "cmd.exe /c exit 0" /F | Out-Null
+          schtasks /Query /TN RefTaskXml /XML
+          schtasks /Delete /TN RefTaskXml /F | Out-Null
+
       # Модули ставятся в разные пути для 5.1 и 7 — поэтому два шага.
       - name: Модули (PowerShell 5.1)
         shell: powershell
@@ -110,13 +117,6 @@ jobs:
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
-
-      - name: DEBUG канонический XML от Windows
-        shell: pwsh
-        run: |
-          schtasks /Create /TN RefTaskXml /SC DAILY /ST 08:55 /TR "cmd.exe /c exit 0" /F | Out-Null
-          schtasks /Query /TN RefTaskXml /XML
-          schtasks /Delete /TN RefTaskXml /F | Out-Null
 
       - name: Обёртка Reminder.bat (info)
         shell: cmd
