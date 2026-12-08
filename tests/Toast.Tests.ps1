@@ -35,6 +35,13 @@ Describe 'Доставка тоста в историю уведомлений' 
             return
         }
 
+        if ($PSVersionTable.PSEdition -eq 'Core') {
+            # В pwsh 7 нет WinRT-проекции (, ContentType=WindowsRuntime) — типов
+            # Windows.UI.Notifications там просто не существует. Проверяем под 5.1.
+            Set-ItResult -Skipped -Because 'WinRT-проекция доступна только в Windows PowerShell 5.1'
+            return
+        }
+
         & $script:SimplePs1 -Show -Text 'CI: проверка доставки' -Title 'CI' -AppId $script:AppId
 
         Start-Sleep -Seconds 3

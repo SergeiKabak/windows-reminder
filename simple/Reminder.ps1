@@ -190,7 +190,13 @@ function Show-Notification {
 
     $build = Get-WindowsBuild
 
-    if ($ForceBalloon -or $build -lt 9200) {
+    # WinRT-проекция через ', ContentType=WindowsRuntime' есть только в
+    # Windows PowerShell 5.1. В pwsh 7 (PSEdition=Core) типов Windows.UI.* нет,
+    # поэтому сразу balloon, а не падение в try/catch.
+    $isPwsh7 = ($PSVersionTable.PSEdition -eq 'Core')
+
+    if ($ForceBalloon -or $build -lt 9200 -or $isPwsh7) {
+        if ($isPwsh7) { Write-Verbose 'pwsh 7: WinRT недоступен, использую balloon.' }
         Show-Balloon -Text $Text -Title $Title
         return
     }
