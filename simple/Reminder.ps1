@@ -300,7 +300,9 @@ function Get-ReminderStatus {
 }
 
 function Show-Usage {
-    Write-Host @'
+    # Write-Output, а не Write-Host: текст должен попадать в конвейер,
+    # иначе его не увидеть ни в тестах, ни в перенаправлении вывода.
+    Write-Output @'
 Reminder.ps1 — два ежедневных напоминания:
     08:55  проверка камер
     20:30  отключение электроприборов и отопления
