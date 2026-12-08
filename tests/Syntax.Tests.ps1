@@ -22,8 +22,14 @@ BeforeDiscovery {
 
 Describe 'Синтаксис всех .ps1' {
 
+    # Переменные из BeforeDiscovery живут только на этапе discovery, поэтому
+    # список для этой проверки пересобираем на месте.
     It 'нашёл файлы для проверки' {
-        $script:Ps1Files.Count | Should -BeGreaterThan 0
+        $files = @(
+            Get-ChildItem -Path (Split-Path -Parent $PSScriptRoot) -Filter *.ps1 -Recurse -File |
+                Where-Object { $_.FullName -notmatch '[\\/](bin|obj|\.git)[\\/]' }
+        )
+        $files.Count | Should -BeGreaterThan 0
     }
 
     It 'парсится без ошибок: <_>' -ForEach $script:Ps1Files {
