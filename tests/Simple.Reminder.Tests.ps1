@@ -3,11 +3,15 @@
     Сквозная проверка минимального варианта на реальной Windows:
     реально ставим задачи в Планировщик, запускаем их, читаем результат и снимаем.
 
-    Зачем так: XML задачи можно проверить и моками, но приёмку у schtasks
-    (элементы Principals/Settings, InteractiveToken, кодировка UTF-16) проверяет
-    только сам Планировщик. Поэтому в CI это делается по-настоящему.
+    Почему так: XML задачи можно проверить и юнит-тестами, но приёмку у самого
+    Планировщика (схема, InteractiveToken, кодировка UTF-16) проверяет только он.
 
-    Проверка «задача отработала» — через LastTaskResult (0 = успех).
+    Важно про этот файл: проверки идут через cmdlet'ы ScheduledTasks
+    (Get-/Start-/Export-ScheduledTask), а не через schtasks.exe. Причина — Pester 5
+    выставляет $ErrorActionPreference='Stop', и любая запись stderr от нативной
+    команды (например, «задачи нет») превращается в исключение. Сам продукт при
+    этом использует именно schtasks.exe — ради совместимости с PowerShell 2.0 на
+    Windows 7.
 #>
 
 BeforeAll {
@@ -34,27 +38,22 @@ Describe 'simple/Reminder.ps1 — реальный Планировщик' {
         & $script:SimplePs1 -Install | Out-Null
 
         foreach ($name in $script:TaskNames) {
-            # 2>$null, а не 2>&1: Pester 5 ставит $ErrorActionPreference='Stop',
-            # и запись в stderr через 2>&1 превращается в исключение
-            $null = schtasks.exe /Query /TN $name /FO LIST 2>$null
-            $LASTEXITCODE | Should -Be 0 -Because "задача $name должна существовать"
+            { Get-ScheduledTask -TaskName $name -ErrorAction Stop } | Should -Not -Throw
         }
     }
 
     It 'Планировщик принял XML: триггер, вход, аргументы на месте' {
-        $out = (schtasks.exe /Query /TN 'Reminder-Cameras' /XML 2>$null) -join "`n"
-        $xml = [xml]$out
+        $xml = [xml](Export-ScheduledTask -TaskName 'Reminder-Cameras')
 
         $xml.Task.Triggers.CalendarTrigger.ScheduleByDay.DaysInterval | Should -Be '1'
+        $xml.Task.Triggers.CalendarTrigger.StartBoundary | Should -Match 'T08:55:00$'
         $xml.Task.Principals.Principal.LogonType | Should -Be 'InteractiveToken'
         $xml.Task.Actions.Exec.Arguments | Should -Match 'Reminder\.ps1'
         $xml.Task.Actions.Exec.Arguments | Should -Match 'Проверить камеры'
     }
 
     It 'задача реально запускается и завершается с кодом 0' {
-        # /Run — принудительный запуск, не дожидаясь 08:55
-        $null = schtasks.exe /Run /TN 'Reminder-Cameras' 2>$null
-        $LASTEXITCODE | Should -Be 0
+        Start-ScheduledTask -TaskName 'Reminder-Cameras'
 
         $info = $null
         for ($i = 0; $i -lt 20; $i++) {
@@ -73,10 +72,7 @@ Describe 'simple/Reminder.ps1 — реальный Планировщик' {
         & $script:SimplePs1 -Remove | Out-Null
 
         foreach ($name in $script:TaskNames) {
-            # 2>$null, а не 2>&1: Pester 5 ставит $ErrorActionPreference='Stop',
-            # и запись в stderr через 2>&1 превращается в исключение
-            $null = schtasks.exe /Query /TN $name /FO LIST 2>$null
-            $LASTEXITCODE | Should -Not -Be 0 -Because "задача $name должна быть удалена"
+            { Get-ScheduledTask -TaskName $name -ErrorAction Stop } | Should -Throw
         }
     }
 }
