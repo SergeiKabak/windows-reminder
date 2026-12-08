@@ -38,29 +38,6 @@ jobs:
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
 
-      # Тот же XML, что пойдёт в schtasks, но проверенный по настоящей XSD.
-      # Ловит ошибки схемы (порядок в триггере и т.п.) без Windows-машины.
-      - name: XML задачи по XSD (без Windows)
-        shell: pwsh
-        run: |
-          python3 -m pip install --quiet lxml
-          $dir = Join-Path $env:RUNNER_TEMP 'taskxml'
-          New-Item -ItemType Directory -Force $dir | Out-Null
-
-          . ./simple/Reminder.ps1
-          $simple = New-TaskXml -Name 'Reminder-Cameras' -Time '08:55' -Title 'Проверка камер' -Text 'Проверить камеры'
-          [System.IO.File]::WriteAllText("$dir/simple-daily.xml", $simple, [System.Text.Encoding]::Unicode)
-
-          foreach ($case in @(
-              @{ name = 'register-once'; args = @{ At = '2030-01-15 15:00' } }
-              @{ name = 'register-daily'; args = @{ Daily = '09:30' } })) {
-              $splat = $case.args
-              $xml = (& ./powershell/Register-Reminder.ps1 @splat -Text 'b' -DryRun) -join "`n"
-              [System.IO.File]::WriteAllText("$dir/$($case.name).xml", $xml, [System.Text.Encoding]::Unicode)
-          }
-
-          python3 tools/validate_task_xsd.py "$dir/simple-daily.xml" "$dir/register-once.xml" "$dir/register-daily.xml"
-
       - name: PSScriptAnalyzer (совместимость с PowerShell 2.0 / 5.1)
         shell: pwsh
         run: |
@@ -115,6 +92,29 @@ jobs:
             exit 1
           }
           Write-Host 'PSScriptAnalyzer: ошибок нет'
+
+      # Тот же XML, что пойдёт в schtasks, но проверенный по настоящей XSD.
+      # Ловит ошибки схемы (порядок в триггере и т.п.) без Windows-машины.
+      - name: XML задачи по XSD (без Windows)
+        shell: pwsh
+        run: |
+          python3 -m pip install --quiet lxml
+          $dir = Join-Path $env:RUNNER_TEMP 'taskxml'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+
+          . ./simple/Reminder.ps1
+          $simple = New-TaskXml -Name 'Reminder-Cameras' -Time '08:55' -Title 'Проверка камер' -Text 'Проверить камеры'
+          [System.IO.File]::WriteAllText("$dir/simple-daily.xml", $simple, [System.Text.Encoding]::Unicode)
+
+          foreach ($case in @(
+              @{ name = 'register-once'; args = @{ At = '2030-01-15 15:00' } }
+              @{ name = 'register-daily'; args = @{ Daily = '09:30' } })) {
+              $splat = $case.args
+              $xml = (& ./powershell/Register-Reminder.ps1 @splat -Text 'b' -DryRun) -join "`n"
+              [System.IO.File]::WriteAllText("$dir/$($case.name).xml", $xml, [System.Text.Encoding]::Unicode)
+          }
+
+          python3 tools/validate_task_xsd.py "$dir/simple-daily.xml" "$dir/register-once.xml" "$dir/register-daily.xml"
 
       - name: Pester (PowerShell 5.1 — то, что стоит на Windows 7-11)
         shell: powershell

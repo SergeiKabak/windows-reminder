@@ -83,6 +83,23 @@ function Get-WindowsBuild {
     return [int][System.Environment]::OSVersion.Version.Build
 }
 
+function Invoke-Schtasks {
+    # schtasks пишет ошибки в stderr, а при $ErrorActionPreference='Stop' вместе
+    # с 2>&1 это превращается в исключение. Поэтому на время вызова ослабляем
+    # режим и смотрим на код возврата — например, «удалить несуществующую задачу».
+    param([string[]]$Arguments)
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & schtasks.exe @Arguments 2>&1
+        return @{ ExitCode = $LASTEXITCODE; Output = $output }
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 function Quote([string]$Value) {
     # Экранирование под CommandLineToArgvW
     '"' + $Value.Replace('"', '\"') + '"'
@@ -265,9 +282,9 @@ function Install-Reminders {
         [System.IO.File]::WriteAllText($tmp, $xml, [System.Text.Encoding]::Unicode)
 
         try {
-            $out = & schtasks.exe /Create /TN $r.Name /XML $tmp /F 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                throw ('schtasks вернул {0}: {1}' -f $LASTEXITCODE, ($out -join ' '))
+            $result = Invoke-Schtasks @('/Create', '/TN', $r.Name, '/XML', $tmp, '/F')
+            if ($result.ExitCode -ne 0) {
+                throw ('schtasks вернул {0}: {1}' -f $result.ExitCode, ($result.Output -join ' '))
             }
         }
         finally {
@@ -282,8 +299,8 @@ function Install-Reminders {
 
 function Remove-Reminders {
     foreach ($r in $Reminders) {
-        $out = & schtasks.exe /Delete /TN $r.Name /F 2>&1
-        if ($LASTEXITCODE -eq 0) { Write-Host ('[DEL]  {0}' -f $r.Name) }
+        $result = Invoke-Schtasks @('/Delete', '/TN', $r.Name, '/F')
+        if ($result.ExitCode -eq 0) { Write-Host ('[DEL]  {0}' -f $r.Name) }
         else { Write-Host ('[--]   {0} не было' -f $r.Name) }
     }
 }
@@ -294,10 +311,10 @@ function Get-ReminderStatus {
 
     Write-Host ''
     foreach ($r in $Reminders) {
-        $out = & schtasks.exe /Query /TN $r.Name /FO LIST 2>&1
-        if ($LASTEXITCODE -eq 0) {
+        $result = Invoke-Schtasks @('/Query', '/TN', $r.Name, '/FO', 'LIST')
+        if ($result.ExitCode -eq 0) {
             Write-Host ('[есть] {0} — ежедневно в {1}' -f $r.Name, $r.Time)
-            $out | Where-Object { $_ -match '\d\d:\d\d' } | ForEach-Object { Write-Host ('       ' + $_.Trim()) }
+            $result.Output | Where-Object { $_ -match '\d\d:\d\d' } | ForEach-Object { Write-Host ('       ' + $_.Trim()) }
         }
         else {
             Write-Host ('[нет]  {0} — не установлено' -f $r.Name)
