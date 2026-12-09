@@ -31,6 +31,8 @@ Describe 'simple/Install-Reminder.ps1' {
         $out | Should -Match 'Reminder-Heating'
         $out | Should -Match 'Установлено'
 
+        $LASTEXITCODE | Should -Be 0 -Because 'успешная установка возвращает 0'
+
         Get-ScheduledTask -TaskName 'Reminder-Cameras' -ErrorAction Stop | Should -Not -BeNullOrEmpty
         Get-ScheduledTask -TaskName 'Reminder-Heating' -ErrorAction Stop | Should -Not -BeNullOrEmpty
     }
@@ -54,10 +56,16 @@ Describe 'simple/Install-Reminder.ps1' {
         $text | Should -Match 'InteractiveToken'
     }
 
-    It 'проверяет окружение на неверное время' {
-        { & $script:Installer -Target $script:Target -Cameras '25:99' 6>&1 } | Should -Throw
-        # ставим обратно правильное, чтобы следующие проверки были валидны
+    It 'сообщает о неверном времени и возвращает код 1, а не падает молча' {
+        $out = (& $script:Installer -Target $script:Target -Cameras '25:99' 6>&1 | Out-String)
+
+        $out | Should -Match '\[!!\]'
+        $out | Should -Match 'Проблем'
+        $LASTEXITCODE | Should -Be 1
+
+        # возвращаем корректное состояние для остальных проверок
         & $script:Installer -Target $script:Target 6>&1 | Out-Null
+        $LASTEXITCODE | Should -Be 0
     }
 
     It '-Uninstall снимает задачи и файлы' {
