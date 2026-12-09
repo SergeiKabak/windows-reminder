@@ -48,7 +48,11 @@ param(
     [switch]$ForceBalloon,
 
     # Только сообщить выбранный способ и XML, ничего не показывать (для тестов/CI)
-    [switch]$DryRun
+    [switch]$DryRun,
+
+    # Время ежедневных напоминаний (можно переопределить при -Install)
+    [string]$Cameras = '08:55',
+    [string]$Heating = '20:30'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,9 +60,9 @@ $ErrorActionPreference = 'Stop'
 # --------------------------------------------------------------- напоминания
 
 $Reminders = @(
-    @{ Name = 'Reminder-Cameras'; Time = '08:55'; Title = 'Проверка камер'
+    @{ Name = 'Reminder-Cameras'; Time = $Cameras; Title = 'Проверка камер'
        Text = 'Проверить камеры' }
-    @{ Name = 'Reminder-Heating'; Time = '20:30'; Title = 'Отключение приборов'
+    @{ Name = 'Reminder-Heating'; Time = $Heating; Title = 'Отключение приборов'
        Text = 'Отключить электроприборы и отопление' }
 )
 
@@ -281,6 +285,9 @@ function New-TaskXml {
 
 function Install-Reminders {
     foreach ($r in $Reminders) {
+        if ($r.Time -notmatch '^([01]?\d|2[0-3]):[0-5]\d$') {
+            throw ('Неверное время "{0}" для {1}: нужно HH:mm' -f $r.Time, $r.Name)
+        }
         $xml = New-TaskXml -Name $r.Name -Time $r.Time -Title $r.Title -Text $r.Text
 
         # schtasks /XML принимает только UTF-16

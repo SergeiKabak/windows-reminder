@@ -13,6 +13,27 @@
 «отключение электроприборов и отопления»? Берите **один файл** `simple/Reminder.ps1`,
 остальное в репозитории можно игнорировать.
 
+Одной командой — самопроверяющийся установщик (ничего не надо настраивать руками):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-Reminder.ps1
+```
+
+Что он делает: проверяет версию Windows, редакцию PowerShell, права, наличие
+исходника → копирует скрипт в `%LOCALAPPDATA%\Reminder` со сверкой контрольных
+сумм → ставит обе задачи → **перечитывает их из Планировщика** и сверяет время,
+`InteractiveToken` и аргументы → показывает пробное уведомление и на Windows 10+
+подтверждает его через историю уведомлений → печатает отчёт и сохраняет
+`install-report.txt` рядом с установленным скриптом. Код возврата `0` — всё хорошо.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-Reminder.ps1 -WhatIfCheck   # только проверить
+powershell -ExecutionPolicy Bypass -File .\Install-Reminder.ps1 -Uninstall     # снять всё
+powershell -ExecutionPolicy Bypass -File .\Install-Reminder.ps1 -Cameras 08:40 -Heating 21:00
+```
+
+Обычные команды движка (если установщик не нужен):
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Install   # поставить оба напоминания
 powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Status    # проверить + тестовое уведомление
@@ -59,6 +80,7 @@ windows-reminder/
 ├── vbs/
 │   └── Show-Reminder.vbs        toast через PS на Win8+, MessageBox с таймаутом на Win7
 ├── csharp/ReminderNotify/       отдельное приложение .NET Framework 4.7.2
+├── simple/Install-Reminder.ps1  самопроверяющийся установщик + отчёт install-report.txt
 ├── simple/Reminder.ps1          МИНИМУМ: один файл, сам ставит 2 ежедневных напоминания
 ├── tests/Reminder.Tests.ps1     Pester 5, работают на -DryRun (без показа уведомлений)
 ├── tests/Simple.Reminder.Tests.ps1  сквозная проверка simple/: ставим и снимаем задачи
