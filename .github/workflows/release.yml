@@ -47,7 +47,7 @@ jobs:
           $dist = Join-Path $env:RUNNER_TEMP 'dist'
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
-          Compress-Archive -Path powershell, bat, vbs, README.md `
+          Compress-Archive -Path powershell, simple, bat, vbs, docs, README.md `
                            -DestinationPath (Join-Path $dist "windows-reminder-$tag-scripts.zip") -Force
 
           $bin = 'csharp/ReminderNotify/bin/Release/net472'
