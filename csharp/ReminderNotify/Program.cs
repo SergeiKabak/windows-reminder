@@ -15,12 +15,16 @@ namespace ReminderNotify
   ReminderNotify.exe --register --text ""..."" --at ""yyyy-MM-dd HH:mm""
                      [--title ""...""] [--task-name Reminder]
 
+  ReminderNotify.exe --register --daily ""HH:mm"" --text ""...""
+                     [--title ""...""] [--task-name Reminder]
+
   ReminderNotify.exe --delete-task [--task-name Reminder]
   ReminderNotify.exe --info
 
   --show            показать уведомление сейчас (режим по умолчанию)
   --at              момент времени; с --wait — ждать в процессе
-  --register        зарегистрировать задачу в Планировщике на --at
+  --daily           ежедневное время (HH:mm), для --register
+  --register        зарегистрировать задачу в Планировщике (--at или --daily)
   --force-balloon   принудительно balloon tip (диагностика)
   --info            версия Windows и выбранный способ уведомления
 ";
@@ -30,6 +34,7 @@ namespace ReminderNotify
         private static string _appId = Notifier.DefaultAppId;
         private static string _taskName = "Reminder";
         private static DateTime _at = DateTime.MinValue;
+        private static string _daily = null;
         private static bool _wait;
         private static bool _register;
         private static bool _deleteTask;
@@ -69,9 +74,16 @@ namespace ReminderNotify
 
                 if (_register)
                 {
+                    if (!string.IsNullOrEmpty(_daily))
+                    {
+                        TaskRegistrar.RegisterDaily(_taskName, _daily, _title, _text, _appId);
+                        Console.WriteLine("Задача '" + _taskName + "' зарегистрирована: ежедневно в " + _daily + ".");
+                        return 0;
+                    }
+
                     if (_at == DateTime.MinValue)
                     {
-                        Console.WriteLine("Ошибка: для --register нужен --at");
+                        Console.WriteLine("Ошибка: для --register нужен --at или --daily");
                         return 2;
                     }
 
@@ -125,6 +137,9 @@ namespace ReminderNotify
                         break;
                     case "--at":
                         _at = ParseDate(Next(args, ref i));
+                        break;
+                    case "--daily":
+                        _daily = Next(args, ref i);
                         break;
                     case "--wait":
                         _wait = true;

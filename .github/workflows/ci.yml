@@ -158,14 +158,25 @@ jobs:
 
       # Реальная регистрация задачи самим приложением: проверяет, что его XML
       # принимает Планировщик (в C# XML собирается отдельным кодом).
-      - name: Смоук --register / удаление задачи
+      - name: Смоук --register (одноразовая и ежедневная) / удаление
         shell: pwsh
         run: |
           $exe = 'csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe'
-          & $exe --at '2030-01-15 15:00' --register --task-name 'CiRemember' --title 'ci' --text 'ci'
-          schtasks /Query /TN CiRemember /XML | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw 'задача CiRemember не создана' }
-          schtasks /Delete /TN CiRemember /F | Out-Null
+
+          # одноразовая
+          & $exe --at '2030-01-15 15:00' --register --task-name 'CiOnce' --title 'ci' --text 'ci'
+          $once = [xml](schtasks /Query /TN CiOnce /XML)
+          if (-not $once.Task.Triggers.TimeTrigger) { throw 'нет TimeTrigger' }
+
+          # ежедневная
+          & $exe --daily '08:55' --register --task-name 'CiDaily' --title 'ci' --text 'ci'
+          $daily = [xml](schtasks /Query /TN CiDaily /XML)
+          if (-not $daily.Task.Triggers.CalendarTrigger) { throw 'нет CalendarTrigger' }
+          if ($daily.Task.Triggers.CalendarTrigger.ScheduleByDay.DaysInterval -ne '1') { throw 'DaysInterval != 1' }
+          if ($daily.Task.Principals.Principal.LogonType -ne 'InteractiveToken') { throw 'LogonType != InteractiveToken' }
+
+          schtasks /Delete /TN CiOnce /F | Out-Null
+          schtasks /Delete /TN CiDaily /F | Out-Null
 
       - uses: actions/upload-artifact@v7
         with:

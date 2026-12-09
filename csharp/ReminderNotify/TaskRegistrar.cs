@@ -23,6 +23,36 @@ namespace ReminderNotify
     {
         public static void Register(string taskName, DateTime at, string title, string text, string appId)
         {
+            string trigger = string.Format(
+                "<TimeTrigger><Enabled>true</Enabled><StartBoundary>{0}</StartBoundary></TimeTrigger>",
+                at.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
+
+            RegisterWithTrigger(taskName, trigger, title, text, appId,
+                "Напоминание на " + at.ToString("yyyy-MM-dd HH:mm") + ": " + title);
+        }
+
+        /// <summary>Ежедневное напоминание: --daily "HH:mm".</summary>
+        public static void RegisterDaily(string taskName, string time, string title, string text, string appId)
+        {
+            TimeSpan parsed;
+            if (!TimeSpan.TryParseExact(time, new[] { "hh\\:mm", "h\\:mm" }, CultureInfo.InvariantCulture, out parsed))
+                throw new ArgumentException("Неверный формат времени: " + time + " (ожидается HH:mm)");
+
+            var start = DateTime.Today.Add(parsed);
+            if (start <= DateTime.Now) start = start.AddDays(1);
+
+            string trigger = string.Format(
+                "<CalendarTrigger><Enabled>true</Enabled><StartBoundary>{0}</StartBoundary>" +
+                "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>",
+                start.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
+
+            RegisterWithTrigger(taskName, trigger, title, text, appId,
+                "Ежедневно в " + time + ": " + title);
+        }
+
+        private static void RegisterWithTrigger(string taskName, string triggerXml,
+            string title, string text, string appId, string description)
+        {
             if (string.IsNullOrEmpty(taskName)) taskName = "Reminder";
 
             string exe = Assembly.GetEntryAssembly() != null
@@ -38,7 +68,7 @@ namespace ReminderNotify
                 PsQuote(exe), PsQuote(text), PsQuote(title), PsQuote(appId));
             string arguments = "-NoProfile -WindowStyle Hidden -Command " + Quote(innerCommand);
 
-            string xml = BuildXml(taskName, at, psExe, arguments, "Напоминание на " + at.ToString("yyyy-MM-dd HH:mm") + ": " + title);
+            string xml = BuildXml(taskName, triggerXml, psExe, arguments, description);
 
             string tmp = Path.Combine(Path.GetTempPath(), "reminder-task-" + Guid.NewGuid().ToString("N") + ".xml");
             try
@@ -99,7 +129,7 @@ namespace ReminderNotify
             }
         }
 
-        private static string BuildXml(string taskName, DateTime at, string exe, string arguments, string description)
+        private static string BuildXml(string taskName, string triggerXml, string exe, string arguments, string description)
         {
             var doc = new XmlDocument();
             var ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
@@ -114,12 +144,7 @@ namespace ReminderNotify
                   // Порядок элементов = порядок в XSD Планировщика (taskType:
                   // RegistrationInfo, Triggers, Settings, Principals, Actions).
                   // Иначе schtasks: "The task XML contains an unexpected node".
-                  "<Triggers>" +
-                    "<TimeTrigger>" +
-                      "<Enabled>true</Enabled>" +
-                      "<StartBoundary></StartBoundary>" +
-                    "</TimeTrigger>" +
-                  "</Triggers>" +
+                  "<Triggers>" + triggerXml + "</Triggers>" +
                   "<Settings>" +
                     "<AllowStartOnDemand>true</AllowStartOnDemand>" +
                     "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" +
@@ -167,7 +192,6 @@ namespace ReminderNotify
             setText("//t:RegistrationInfo/t:Description", description);
             setText("//t:Principals/t:Principal/t:UserId",
                 System.Security.Principal.WindowsIdentity.GetCurrent().User.Value);
-            setText("//t:TimeTrigger/t:StartBoundary", at.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
             setText("//t:Actions/t:Exec/t:Command", exe);
             setText("//t:Actions/t:Exec/t:Arguments", arguments);
 
