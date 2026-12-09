@@ -235,13 +235,31 @@ dotnet build -c Release
 # показать сейчас
 ReminderNotify.exe --title "Созвон" --text "В 15:00 обсудить договор"
 
-# зарегистрировать одноразовое напоминание на конкретное время
-ReminderNotify.exe --at "2025-12-31 23:59" --register `
+# одноразовое напоминание
+ReminderNotify.exe --at "2025-12-31 23:59" --register --task-name НовыйГод `
                    --title "Закрыть год" --text "Сверить акты и отправить отчёт"
 
-# принудительно «старый» путь (проверка на Win10)
+# ежедневные
+ReminderNotify.exe --daily 08:55 --register --task-name Reminder-Cameras `
+                   --title "Проверка камер" --text "Проверить камеры"
+ReminderNotify.exe --daily 20:30 --register --task-name Reminder-Heating `
+                   --title "Отключение приборов" --text "Отключить электроприборы и отопление"
+
+# снять
+ReminderNotify.exe --delete-task --task-name Reminder-Cameras
+
+# принудительно balloon (проверка на Win10/11)
 ReminderNotify.exe --text "тест" --force-balloon
 ```
+
+Особенности этой ветки:
+
+* exe собран как **WinExe** — Планировщик не мигает окном консоли;
+* действие задачи — **сам exe**, `powershell.exe` в цепочке нет;
+* диагностика — в `%TEMP%\ReminderNotify.log` (задача работает скрыто, вывода не видно);
+  при запуске из cmd/PowerShell вывод идёт и в консоль (через `AttachConsole`);
+* так как это оконное приложение, из `cmd` оно не блокирует приглашение:
+  для ожидания используйте `start /wait ReminderNotify.exe --info`.
 
 `--register` создаёт задачу, которая запускает сам exe с `--at`-независимым показом в
 нужную минуту, с `InteractiveToken` — уведомление появится в сессии пользователя.

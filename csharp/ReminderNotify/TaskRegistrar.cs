@@ -59,16 +59,17 @@ namespace ReminderNotify
                 ? Assembly.GetEntryAssembly().Location
                 : Process.GetCurrentProcess().MainModule.FileName;
 
-            // Запускаем через powershell -WindowStyle Hidden: приложение консольное,
-            // и без обёртки Планировщик мигал бы окном консоли на 10–12 секунд
-            // (столько живёт balloon tip на Win7).
-            string psExe = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            string innerCommand = string.Format(
-                "& {0} --show --text {1} --title {2} --app-id {3}",
-                PsQuote(exe), PsQuote(text), PsQuote(title), PsQuote(appId));
-            string arguments = "-NoProfile -WindowStyle Hidden -Command " + Quote(innerCommand);
+            // Действие задачи — сам exe. PowerShell в цепочке не нужен:
+            // приложение оконное (WinExe), поэтому консоль не мигает.
+            string arguments = string.Join(" ", new[]
+            {
+                "--show",
+                "--text", Quote(text),
+                "--title", Quote(title),
+                "--app-id", Quote(appId)
+            });
 
-            string xml = BuildXml(taskName, triggerXml, psExe, arguments, description);
+            string xml = BuildXml(taskName, triggerXml, exe, arguments, description);
 
             string tmp = Path.Combine(Path.GetTempPath(), "reminder-task-" + Guid.NewGuid().ToString("N") + ".xml");
             try
@@ -96,7 +97,7 @@ namespace ReminderNotify
                         throw new InvalidOperationException("schtasks вернул " + p.ExitCode + ": " + (stdout + stderr).Trim());
                 }
 
-                Console.WriteLine("Задача '" + taskName + "' зарегистрирована: " + description);
+                ConsoleIo.Info("Задача '" + taskName + "' зарегистрирована: " + description);
             }
             finally
             {
@@ -107,7 +108,7 @@ namespace ReminderNotify
         public static void Delete(string taskName)
         {
             Run("schtasks.exe", string.Format("/Delete /TN {0} /F", Quote(taskName)));
-            Console.WriteLine("Задача '" + taskName + "' удалена.");
+            ConsoleIo.Info("Задача '" + taskName + "' удалена.");
         }
 
         public static string Run(string fileName, string arguments)
@@ -196,14 +197,6 @@ namespace ReminderNotify
             setText("//t:Actions/t:Exec/t:Arguments", arguments);
 
             return doc.OuterXml;
-        }
-
-        private static string PsQuote(string value)
-        {
-            // Внутри одинарных кавычек PowerShell экранирование — удвоение кавычки
-            if (value == null) value = string.Empty;
-            value = value.Replace("\r\n", " ").Replace("\n", " ");
-            return "'" + value.Replace("'", "''") + "'";
         }
 
         private static string Quote(string value)

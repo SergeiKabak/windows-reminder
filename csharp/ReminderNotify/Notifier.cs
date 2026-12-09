@@ -33,14 +33,14 @@ namespace ReminderNotify
                 try
                 {
                     if (!AumidShortcut.ExistsOrCreate(appId, DefaultAppName))
-                        Console.Error.WriteLine("Warning: не удалось создать ярлык AUMID в меню «Пуск».");
+                        ConsoleIo.Error("Не удалось создать ярлык AUMID в меню «Пуск».");
 
                     ShowToast(title, text);
                     return NotifyResult.Toast;
                 }
                 catch (Exception ex)
                 {
-                    Console.Error.WriteLine("Toast недоступен: " + ex.Message);
+                    ConsoleIo.Error("Toast недоступен: " + ex.Message);
                 }
             }
 
@@ -127,7 +127,7 @@ namespace ReminderNotify
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine("Balloon tip не показан: " + ex.Message);
+                ConsoleIo.Error("Balloon tip не показан: " + ex.Message);
                 return false;
             }
         }

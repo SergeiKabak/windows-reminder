@@ -55,7 +55,7 @@ namespace ReminderNotify
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine("AumidShortcut: " + ex.Message);
+                ConsoleIo.Error("AumidShortcut: " + ex.Message);
                 return false;
             }
         }

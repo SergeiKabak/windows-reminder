@@ -154,26 +154,40 @@ jobs:
         run: dotnet build csharp/ReminderNotify/ReminderNotify.csproj -c Release
 
       - name: Проверка --info
-        run: csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe --info
+        shell: pwsh
+        run: |
+          # exe оконный (WinExe): обычный запуск не блокирующий, поэтому -Wait
+          $p = Start-Process -FilePath 'csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe' `
+                             -ArgumentList '--info' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "--info вернул $($p.ExitCode)" }
 
       # Реальная регистрация задачи самим приложением: проверяет, что его XML
       # принимает Планировщик (в C# XML собирается отдельным кодом).
       - name: Смоук --register (одноразовая и ежедневная) / удаление
         shell: pwsh
         run: |
-          $exe = 'csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe'
+          $exe = (Resolve-Path 'csharp/ReminderNotify/bin/Release/net472/ReminderNotify.exe').Path
+          function Invoke-Exe([string]$arguments) {
+            $proc = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -NoNewWindow
+            if ($proc.ExitCode -ne 0) { throw "exit=$($proc.ExitCode) для: $arguments" }
+          }
 
           # одноразовая
-          & $exe --at '2030-01-15 15:00' --register --task-name 'CiOnce' --title 'ci' --text 'ci'
+          Invoke-Exe '--at "2030-01-15 15:00" --register --task-name CiOnce --title ci --text ci'
           $once = [xml](schtasks /Query /TN CiOnce /XML)
           if (-not $once.Task.Triggers.TimeTrigger) { throw 'нет TimeTrigger' }
+          if ($once.Task.Actions.Exec.Command -notmatch 'ReminderNotify\.exe$') { throw 'действие задачи не exe' }
+          if ($once.Task.Actions.Exec.Arguments -notmatch '--show') { throw 'нет --show в аргументах' }
 
           # ежедневная
-          & $exe --daily '08:55' --register --task-name 'CiDaily' --title 'ci' --text 'ci'
+          Invoke-Exe '--daily 08:55 --register --task-name CiDaily --title ci --text ci'
           $daily = [xml](schtasks /Query /TN CiDaily /XML)
           if (-not $daily.Task.Triggers.CalendarTrigger) { throw 'нет CalendarTrigger' }
           if ($daily.Task.Triggers.CalendarTrigger.ScheduleByDay.DaysInterval -ne '1') { throw 'DaysInterval != 1' }
           if ($daily.Task.Principals.Principal.LogonType -ne 'InteractiveToken') { throw 'LogonType != InteractiveToken' }
+
+          # в цепочке не должно остаться powershell
+          if ($daily.Task.Actions.Exec.Command -match 'powershell') { throw 'в действии задачи остался powershell' }
 
           schtasks /Delete /TN CiOnce /F | Out-Null
           schtasks /Delete /TN CiDaily /F | Out-Null

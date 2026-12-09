@@ -43,19 +43,23 @@ namespace ReminderNotify
 
         private static int Main(string[] args)
         {
+            // WinExe: если запустили из cmd/PowerShell — подключимся к его консоли
+            ConsoleIo.TryAttach();
+
             try
             {
                 if (!Parse(args))
                 {
-                    Console.WriteLine(Usage);
+                    ConsoleIo.Info(Usage);
                     return 2;
                 }
 
                 if (_info)
                 {
-                    Console.WriteLine("ОС:            " + OsInfo.FriendlyName);
-                    Console.WriteLine("AUMID:         " + _appId);
-                    Console.WriteLine("Способ показа: " + (OsInfo.IsWindows7OrOlder ? "balloon tip (область уведомлений)" : "toast (Windows.UI.Notifications)"));
+                    ConsoleIo.Info("ОС:            " + OsInfo.FriendlyName);
+                    ConsoleIo.Info("AUMID:         " + _appId);
+                    ConsoleIo.Info("Способ показа: " + (OsInfo.IsWindows7OrOlder ? "balloon tip (область уведомлений)" : "toast (Windows.UI.Notifications)"));
+                    ConsoleIo.Info("Лог:           " + ConsoleIo.LogPath);
                     return 0;
                 }
 
@@ -67,8 +71,8 @@ namespace ReminderNotify
 
                 if (string.IsNullOrWhiteSpace(_text))
                 {
-                    Console.WriteLine("Ошибка: не задан --text");
-                    Console.WriteLine(Usage);
+                    ConsoleIo.Info("Ошибка: не задан --text");
+                    ConsoleIo.Info(Usage);
                     return 2;
                 }
 
@@ -77,13 +81,13 @@ namespace ReminderNotify
                     if (!string.IsNullOrEmpty(_daily))
                     {
                         TaskRegistrar.RegisterDaily(_taskName, _daily, _title, _text, _appId);
-                        Console.WriteLine("Задача '" + _taskName + "' зарегистрирована: ежедневно в " + _daily + ".");
+                        ConsoleIo.Info("Задача '" + _taskName + "' зарегистрирована: ежедневно в " + _daily + ".");
                         return 0;
                     }
 
                     if (_at == DateTime.MinValue)
                     {
-                        Console.WriteLine("Ошибка: для --register нужен --at или --daily");
+                        ConsoleIo.Info("Ошибка: для --register нужен --at или --daily");
                         return 2;
                     }
 
@@ -110,7 +114,7 @@ namespace ReminderNotify
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine("Ошибка: " + ex.Message);
+                ConsoleIo.Error(ex.Message);
                 return 1;
             }
         }
@@ -166,7 +170,7 @@ namespace ReminderNotify
                     default:
                         if (a.StartsWith("-"))
                         {
-                            Console.WriteLine("Неизвестный параметр: " + a);
+                            ConsoleIo.Info("Неизвестный параметр: " + a);
                             return false;
                         }
                         // позиционный аргумент = текст
