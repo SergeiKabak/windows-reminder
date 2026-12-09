@@ -18,7 +18,7 @@ jobs:
     name: Синтаксис и линт (без Windows)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Модули
         shell: pwsh
@@ -50,7 +50,7 @@ jobs:
     name: Кодировки и переводы строк
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -63,7 +63,7 @@ jobs:
     name: PowerShell (скрипты)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Модули ставятся в разные пути для 5.1 и 7 — поэтому два шага.
       - name: Модули (PowerShell 5.1)
@@ -144,7 +144,7 @@ jobs:
     name: Сборка C# (net472)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
