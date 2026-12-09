@@ -96,7 +96,7 @@ namespace ReminderNotify
                         throw new InvalidOperationException("schtasks вернул " + p.ExitCode + ": " + (stdout + stderr).Trim());
                 }
 
-                Console.WriteLine("Задача '" + taskName + "' зарегистрирована на " + at.ToString("yyyy-MM-dd HH:mm:ss") + ".");
+                Console.WriteLine("Задача '" + taskName + "' зарегистрирована: " + description);
             }
             finally
             {
