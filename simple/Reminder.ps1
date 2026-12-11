@@ -47,6 +47,18 @@ param(
     # Всегда balloon, даже на Win10/11 (диагностика)
     [switch]$ForceBalloon,
 
+    # Способ показа:
+    #   Auto    — toast, с проверкой доставки; если не дошло — Popup (гарантированно видно)
+    #   Toast   — только тост
+    #   Balloon — только balloon в области уведомлений
+    #   Popup   — WScript.Shell.Popup: модальное окно, которое нельзя «проглотить»
+    #             политиками уведомлений, Focus Assist и т.п.
+    [ValidateSet('Auto', 'Toast', 'Balloon', 'Popup')]
+    [string]$Method = 'Auto',
+
+    # Сколько секунд держать Popup (сам закроется)
+    [int]$PopupSeconds = 60,
+
     # Только сообщить выбранный способ и XML, ничего не показывать (для тестов/CI)
     [switch]$DryRun,
 
@@ -138,6 +150,15 @@ function Show-Balloon {
     }
 }
 
+function Test-BalloonAllowed {
+    # Политика «Turn off notification balloons» = EnableBalloonTips = 0
+    $props = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer' -ErrorAction SilentlyContinue
+    if ($props -and $props.PSObject.Properties['EnableBalloonTips']) {
+        return ([int]$props.EnableBalloonTips -ne 0)
+    }
+    return $true
+}
+
 function New-ToastXml {
     param([string]$Text, [string]$Title, [int]$Build)
 
@@ -189,28 +210,94 @@ function Show-Toast {
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($AppId).Show($toast)
 }
 
+function Show-Popup {
+    # Модальное окно через WScript.Shell. В отличие от тоста его не может убрать
+    # Focus Assist, настройки уведомлений или отсутствие AUMID-ярлыка.
+    # 64 = значок «i»; добавьте 4096, если нужно системно-модальное окно.
+    param([string]$Text, [string]$Title, [int]$Seconds = 60)
+
+    if ($Seconds -lt 5) { $Seconds = 60 }
+    $shell = New-Object -ComObject WScript.Shell
+    [void]$shell.Popup($Text, $Seconds, $Title, 64)
+}
+
+function Test-ToastDelivered {
+    # Показывает тост и проверяет, что он реально попал в историю уведомлений.
+    # Возвращает $true, если подтвердить не удалось (Win8/8.1) — тогда доверяем.
+    param([string]$Text, [string]$Title, [int]$Build)
+
+    if ($Build -lt 10240) {
+        Show-Toast -Text $Text -Title $Title -Build $Build
+        return $true
+    }
+
+    try {
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $history = [Windows.UI.Notifications.ToastNotificationManager]::History
+        $history.Clear($AppId)
+
+        Show-Toast -Text $Text -Title $Title -Build $Build
+        Start-Sleep -Seconds 2
+
+        if ($history.GetHistory($AppId).Count -gt 0) { return $true }
+        Write-Warning 'Тост не появился в истории уведомлений.'
+        return $false
+    }
+    catch {
+        Write-Warning ('Не удалось проверить доставку тоста: {0}' -f $_.Exception.Message)
+        return $true
+    }
+}
+
+function Resolve-Method {
+    param([int]$Build)
+
+    if ($Method -ne 'Auto') { return $Method.ToLowerInvariant() }
+
+    if ($ForceBalloon) { return 'balloon' }
+    if ($Build -lt 9200) {
+        # Win7: баллон, но если политика его запрещает — Popup
+        if (Test-BalloonAllowed) { return 'balloon' }
+        return 'popup'
+    }
+    # pwsh 7: WinRT-проекции нет
+    if ($PSVersionTable.PSEdition -eq 'Core') { return 'balloon' }
+    return 'toast'
+}
+
 function Show-Notification {
     param([string]$Text, [string]$Title)
 
     $build = Get-WindowsBuild
+    $resolved = Resolve-Method -Build $build
+    Write-Verbose ('Способ показа: {0} (Method={1})' -f $resolved, $Method)
 
-    # WinRT-проекция через ', ContentType=WindowsRuntime' есть только в
-    # Windows PowerShell 5.1. В pwsh 7 (PSEdition=Core) типов Windows.UI.* нет,
-    # поэтому сразу balloon, а не падение в try/catch.
-    $isPwsh7 = ($PSVersionTable.PSEdition -eq 'Core')
+    switch ($resolved) {
+        'popup' {
+            Show-Popup -Text $Text -Title $Title -Seconds $PopupSeconds
+            return
+        }
+        'balloon' {
+            Show-Balloon -Text $Text -Title $Title
+            return
+        }
+        'toast' {
+            try {
+                $delivered = (Test-ToastDelivered -Text $Text -Title $Title -Build $build)
+            }
+            catch {
+                Write-Warning ('Toast упал: {0}' -f $_.Exception.Message)
+                $delivered = $false
+            }
 
-    if ($ForceBalloon -or $build -lt 9200 -or $isPwsh7) {
-        if ($isPwsh7) { Write-Verbose 'pwsh 7: WinRT недоступен, использую balloon.' }
-        Show-Balloon -Text $Text -Title $Title
-        return
-    }
-
-    try {
-        Show-Toast -Text $Text -Title $Title -Build $build
-    }
-    catch {
-        Write-Warning ('Toast не показался: {0}. Показываю balloon.' -f $_.Exception.Message)
-        Show-Balloon -Text $Text -Title $Title
+            if (-not $delivered -and $Method -eq 'Auto') {
+                # Тост не дошёл (AUMID без ярлыка, «Не беспокоить», политика) —
+                # показываем то, что нельзя подавить молча.
+                Write-Warning 'Перехожу на Popup — он появится в любом случае.'
+                Show-Popup -Text $Text -Title $Title -Seconds $PopupSeconds
+            }
+            return
+        }
     }
 }
 
@@ -360,11 +447,10 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 
 if ($DryRun) {
     $build = Get-WindowsBuild
-    if ($ForceBalloon -or $build -lt 9200) {
-        Write-Output 'MODE=balloon'
-    }
-    else {
-        Write-Output 'MODE=toast'
+    $resolved = Resolve-Method -Build $build
+
+    Write-Output ('MODE=' + $resolved)
+    if ($resolved -eq 'toast') {
         Write-Output (New-ToastXml -Text $Text -Title $Title -Build $build)
     }
     return

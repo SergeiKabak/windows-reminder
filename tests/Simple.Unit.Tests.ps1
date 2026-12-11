@@ -86,6 +86,11 @@ Describe 'Выбор способа показа (-DryRun)' {
         $out | Should -Match 'MODE=balloon'
     }
 
+    It '-Method Popup и -Method Balloon выбираются явно' {
+        (& $script:SimplePs1 -DryRun -Method Popup) -join "`n" | Should -Match 'MODE=popup'
+        (& $script:SimplePs1 -DryRun -Method Balloon) -join "`n" | Should -Match 'MODE=balloon'
+    }
+
     It 'на Win10+ выбирается toast с ToastGeneric' {
         if ((Get-WindowsBuild) -lt 10240) {
             Set-ItResult -Skipped -Because 'раннер не Win10+'

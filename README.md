@@ -32,6 +32,33 @@ powershell -ExecutionPolicy Bypass -File .\Install-Reminder.ps1 -Uninstall     #
 powershell -ExecutionPolicy Bypass -File .\Install-Reminder.ps1 -Cameras 08:40 -Heating 21:00
 ```
 
+Если уведомление не появилось — сначала запустите диагностику (ничего не меняет,
+пишет отчёт в файл):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Diagnose-Reminder.ps1 -Test
+```
+
+Она покажет: есть ли `explorer.exe` и в какой сессии, включены ли тосты / Focus
+Assist, не запрещены ли баллоны политикой, состояние задач и их `LastTaskResult`
+(с расшифровкой), события Планировщика, и отдельно прогонит каждый канал показа:
+Popup из задачи, тост с проверкой доставки, баллон, `msg.exe`.
+
+Способ показа можно задать принудительно:
+
+```powershell
+# самое надёжное: модальное окно, которое не подавить политиками уведомлений
+powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Show -Method Popup -Text "тест"
+
+# только тост / только баллон
+powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Show -Method Toast   -Text "тест"
+powershell -ExecutionPolicy Bypass -File .\Reminder.ps1 -Show -Method Balloon -Text "тест"
+```
+
+`-Method Auto` (по умолчанию): тост → проверка через историю уведомлений →
+если не дошёл, автоматически показывается Popup. На Win7: баллон, а если он
+запрещён политикой — сразу Popup.
+
 Обычные команды движка (если установщик не нужен):
 
 ```powershell
@@ -81,6 +108,7 @@ windows-reminder/
 │   └── Show-Reminder.vbs        toast через PS на Win8+, MessageBox с таймаутом на Win7
 ├── csharp/ReminderNotify/       отдельное приложение .NET Framework 4.7.2
 ├── simple/Install-Reminder.ps1  самопроверяющийся установщик + отчёт install-report.txt
+├── simple/Diagnose-Reminder.ps1 диагностика «почему не показалось» + тесты каналов
 ├── simple/Reminder.ps1          МИНИМУМ: один файл, сам ставит 2 ежедневных напоминания
 ├── tests/Reminder.Tests.ps1     Pester 5, работают на -DryRun (без показа уведомлений)
 ├── tests/Simple.Reminder.Tests.ps1  сквозная проверка simple/: ставим и снимаем задачи
