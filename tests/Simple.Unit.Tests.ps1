@@ -91,9 +91,16 @@ Describe 'Выбор способа показа (-DryRun)' {
         (& $script:SimplePs1 -DryRun -Method Balloon) -join "`n" | Should -Match 'MODE=balloon'
     }
 
-    It 'на Win10+ выбирается toast с ToastGeneric' {
+    It 'на Win10+ под Windows PowerShell 5.1 выбирается toast с ToastGeneric' {
         if ((Get-WindowsBuild) -lt 10240) {
             Set-ItResult -Skipped -Because 'раннер не Win10+'
+            return
+        }
+
+        if ($PSVersionTable.PSEdition -eq 'Core') {
+            # В pwsh 7 нет WinRT-проекции, поэтому Auto -> balloon. Это и проверяем.
+            (& $script:SimplePs1 -DryRun) -join "`n" | Should -Match 'MODE=balloon'
+            Set-ItResult -Skipped -Because 'в pwsh 7 Auto ожидаемо даёт balloon'
             return
         }
 
